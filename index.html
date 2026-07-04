@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Virtual Drawing Board Max</title>
+    <title>AI Virtual Drawing Board Ultra</title>
 
     <script src="https://unpkg.com/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
@@ -56,11 +56,11 @@
             flex-direction: column;
             gap: 1.5rem;
             align-items: center;
-            max-width: 1000px;
+            max-width: 1050px;
             width: 100%;
         }
 
-        /* Modern Configurable Control Panel Stack */
+        /* Responsive UI Dashboard Control Box */
         .control-panel {
             background: var(--panel-bg);
             padding: 1.25rem 2rem;
@@ -123,7 +123,7 @@
             transform: scale(1.1);
         }
 
-        /* Mode & Tool Buttons */
+        /* Action Buttons */
         button {
             padding: 0.55rem 1.1rem;
             border: none;
@@ -152,6 +152,15 @@
             box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
         }
 
+        .btn-undo {
+            background: #475569;
+            color: white;
+        }
+
+        .btn-undo:hover {
+            background: #64748b;
+        }
+
         .btn-clear {
             background: #ef4444;
             color: white;
@@ -162,7 +171,7 @@
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
         }
 
-        /* Stacked Mirror Canvas Frame Setup */
+        /* Canvas Stack Frame Container */
         .board-container {
             position: relative;
             width: 640px;
@@ -171,7 +180,7 @@
             overflow: hidden;
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
             background: #000;
-            transform: scaleX(-1);
+            transform: scaleX(-1); /* Unified mirror orientation */
         }
 
         .video-hidden {
@@ -194,7 +203,7 @@
             z-index: 1;
         }
 
-        /* Floating Info Badge Overlay */
+        /* Context Telemetry Overlay Badge */
         .status-badge {
             position: absolute;
             top: 15px;
@@ -222,8 +231,8 @@
 <body>
 
     <header>
-        <h1>🎨 AI Virtual Drawing Board Max</h1>
-        <p>☝️ Index up to <b>Draw / Lock Shape</b> | ✌️ Index + Middle up to <b>Hover / Adjust Size</b> | Switch to <b>Move</b> to transition freely</p>
+        <h1>🎨 AI Virtual Drawing Board Ultra</h1>
+        <p>☝️ Index Up to <b>Draw / Fill Area</b> | ✌️ Index + Middle up to <b>Hover</b> | Use <b>Undo</b> to step backward</p>
     </header>
 
     <div class="workspace">
@@ -257,6 +266,7 @@
                 <div class="panel-section">
                     <span class="section-label">Tools & Shapes</span>
                     <button class="btn-mode active" id="tool-free">✍️ Freehand</button>
+                    <button class="btn-mode" id="tool-fill">🪣 Color Fill</button>
                     <button class="btn-mode" id="tool-line">📏 St. Line</button>
                     <button class="btn-mode" id="tool-curve">↪️ Curve</button>
                     <button class="btn-mode" id="tool-rect">🟩 Rectangle</button>
@@ -267,6 +277,7 @@
                 </div>
 
                 <div class="panel-section">
+                    <button class="btn-undo" id="undo-btn">↩️ Undo</button>
                     <button class="btn-clear" id="clear-btn">🗑️ Reset Board</button>
                 </div>
             </div>
@@ -296,12 +307,16 @@
         const statusDot = document.getElementById('status-dot');
         const statusText = document.getElementById('status-text');
 
-        // Internal Context State Matrix
+        // State Machine Variables
         let currentColor = '#ef4444';
-        let currentMode = 'draw';  // Options: 'draw', 'erase', 'move'
-        let currentTool = 'free';  // Options: 'free', 'line', 'curve', 'rect', 'square', 'circle', 'oval', 'triangle'
+        let currentMode = 'draw';
+        let currentTool = 'free';
 
-        // Shape Memory Coordinates
+        // Memory History Vectors
+        let undoStack = [];
+        const MAX_HISTORY = 20;
+
+        // Vector Shape Reference Indexes
         let startX = null;
         let startY = null;
         let lastX = null;
@@ -309,20 +324,103 @@
         let isDrawingShape = false;
         let prevX = null;
         let prevY = null;
+        let hasFilledThisStroke = false;
 
-        // Manage Color Palette Selector Node Loops
+        // Undo History Core Mechanism
+        function saveState() {
+            if (undoStack.length >= MAX_HISTORY) {
+                undoStack.shift();
+            }
+            undoStack.push(drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+        }
+
+        document.getElementById('undo-btn').addEventListener('click', () => {
+            if (undoStack.length > 0) {
+                const previousState = undoStack.pop();
+                drawCtx.putImageData(previousState, 0, 0);
+            } else {
+                statusText.innerText = "Nothing to Undo!";
+            }
+        });
+
+        // Hex to RGBA Structural Converter
+        function hexToRgba(hex) {
+            let c = hex.substring(1);
+            if(c.length === 3) {
+                c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
+            }
+            const num = parseInt(c, 16);
+            return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255, a: 255 };
+        }
+
+        // Optimized Non-Recursive Stack-Based Flood Fill Algorithm
+        function floodFill(startX, startY, fillColorHex) {
+            startX = Math.floor(startX);
+            startY = Math.floor(startY);
+            if (startX < 0 || startX >= drawCanvas.width || startY < 0 || startY >= drawCanvas.height) return;
+
+            const imageData = drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height);
+            const data = imageData.data;
+            const width = drawCanvas.width;
+            const height = drawCanvas.height;
+
+            const fillRgba = hexToRgba(fillColorHex);
+            const targetIdx = (startY * width + startX) * 4;
+
+            const targetR = data[targetIdx];
+            const targetG = data[targetIdx+1];
+            const targetB = data[targetIdx+2];
+            const targetA = data[targetIdx+3];
+
+            // Prevent filling if clicking exactly on its matching filled color
+            if (Math.abs(targetR - fillRgba.r) < 20 && Math.abs(targetG - fillRgba.g) < 20 &&
+                Math.abs(targetB - fillRgba.b) < 20 && Math.abs(targetA - fillRgba.a) < 20) return;
+
+            const matchColor = (idx) => {
+                return Math.abs(data[idx] - targetR) < 30 &&
+                       Math.abs(data[idx+1] - targetG) < 30 &&
+                       Math.abs(data[idx+2] - targetB) < 30 &&
+                       Math.abs(data[idx+3] - targetA) < 30;
+            };
+
+            const stack = [startX + startY * width];
+            const visited = new Uint8Array(width * height);
+
+            while(stack.length > 0) {
+                const curr = stack.pop();
+                if (visited[curr]) continue;
+                visited[curr] = 1;
+
+                const cx = curr % width;
+                const cy = Math.floor(curr / width);
+                const idx = curr * 4;
+
+                if (matchColor(idx)) {
+                    data[idx] = fillRgba.r;
+                    data[idx+1] = fillRgba.g;
+                    data[idx+2] = fillRgba.b;
+                    data[idx+3] = fillRgba.a;
+
+                    if (cx > 0) stack.push(curr - 1);
+                    if (cx < width - 1) stack.push(curr + 1);
+                    if (cy > 0) stack.push(curr - width);
+                    if (cy < height - 1) stack.push(curr + width);
+                }
+            }
+            drawCtx.putImageData(imageData, 0, 0);
+        }
+
+        // Color Element Selection Logic Loop
         document.querySelectorAll('.color-picker').forEach(picker => {
             picker.addEventListener('click', (e) => {
                 document.querySelectorAll('.color-picker').forEach(p => p.classList.remove('active'));
                 e.target.classList.add('active');
                 currentColor = e.target.getAttribute('data-color');
-                if (currentMode === 'move' || currentMode === 'erase') {
-                    setSystemMode('draw');
-                }
+                if (currentMode !== 'draw') setSystemMode('draw');
             });
         });
 
-        // System mode toggling logic
+        // System Configuration Button Handles
         const drawBtn = document.getElementById('mode-draw-btn');
         const eraseBtn = document.getElementById('mode-erase-btn');
         const moveBtn = document.getElementById('mode-move-btn');
@@ -342,9 +440,10 @@
         eraseBtn.addEventListener('click', () => setSystemMode('erase'));
         moveBtn.addEventListener('click', () => setSystemMode('move'));
 
-        // Shape Selection Tool Handling Setup Loops
+        // Shape Tool Selection Handling Array
         const toolButtons = {
             'free': document.getElementById('tool-free'),
+            'fill': document.getElementById('tool-fill'),
             'line': document.getElementById('tool-line'),
             'curve': document.getElementById('tool-curve'),
             'rect': document.getElementById('tool-rect'),
@@ -363,12 +462,13 @@
             });
         });
 
-        // Reset Board Handler Trigger
+        // Master Clear Trigger
         document.getElementById('clear-btn').addEventListener('click', () => {
+            saveState();
             drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         });
 
-        // Unified Vector Shape Drawing Processor Engine
+        // Unified Geometric Drawing Profiles
         function drawShape(ctx, shape, x1, y1, x2, y2, color, isEraser) {
             ctx.save();
             ctx.beginPath();
@@ -386,52 +486,37 @@
 
             switch(shape) {
                 case 'line':
-                    ctx.moveTo(x1, y1);
-                    ctx.lineTo(x2, y2);
+                    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
                     break;
                 case 'rect':
                     ctx.rect(x1, y1, x2 - x1, y2 - y1);
                     break;
                 case 'square':
                     let side = Math.min(Math.abs(x2 - x1), Math.abs(y2 - y1));
-                    let sx = x2 >= x1 ? 1 : -1;
-                    let sy = y2 >= y1 ? 1 : -1;
-                    ctx.rect(x1, y1, side * sx, side * sy);
+                    ctx.rect(x1, y1, side * (x2 >= x1 ? 1 : -1), side * (y2 >= y1 ? 1 : -1));
                     break;
                 case 'circle':
-                    let radius = Math.hypot(x2 - x1, y2 - y1);
-                    ctx.arc(x1, y1, radius, 0, 2 * Math.PI);
+                    ctx.arc(x1, y1, Math.hypot(x2 - x1, y2 - y1), 0, 2 * Math.PI);
                     break;
                 case 'oval':
-                    let cx = (x1 + x2) / 2;
-                    let cy = (y1 + y2) / 2;
-                    let rx = Math.abs(x2 - x1) / 2;
-                    let ry = Math.abs(y2 - y1) / 2;
-                    if (rx > 0 && ry > 0) {
-                        ctx.ellipse(cx, cy, rx, ry, 0, 0, 2 * Math.PI);
-                    }
+                    let cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+                    let rx = Math.abs(x2 - x1) / 2, ry = Math.abs(y2 - y1) / 2;
+                    if (rx > 0 && ry > 0) ctx.ellipse(cx, cy, rx, ry, 0, 0, 2 * Math.PI);
                     break;
                 case 'triangle':
-                    ctx.moveTo((x1 + x2) / 2, y1);
-                    ctx.lineTo(x1, y2);
-                    ctx.lineTo(x2, y2);
-                    ctx.closePath();
+                    ctx.moveTo((x1 + x2) / 2, y1); ctx.lineTo(x1, y2); ctx.lineTo(x2, y2); ctx.closePath();
                     break;
                 case 'curve':
-                    let mx = (x1 + x2) / 2;
-                    let my = (y1 + y2) / 2;
-                    // Midpoint perpendicular offset vectors create a clean quadratic curvature structure
-                    let ox = -(y2 - y1) * 0.25;
-                    let oy = (x2 - x1) * 0.25;
+                    let mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
                     ctx.moveTo(x1, y1);
-                    ctx.quadraticCurveTo(mx + ox, my + oy, x2, y2);
+                    ctx.quadraticCurveTo(mx - (y2 - y1) * 0.25, my + (x2 - x1) * 0.25, x2, y2);
                     break;
             }
             ctx.stroke();
             ctx.restore();
         }
 
-        // Framework MediaPipe Loop Processor Pipeline
+        // Framework Render Pipeline Loops
         function onResults(results) {
             if (statusText.innerText === "Connecting Camera...") {
                 statusText.innerText = "No Hand Detected";
@@ -460,16 +545,10 @@
                 const currentX = landmarks[8].x * drawCanvas.width;
                 const currentY = landmarks[8].y * drawCanvas.height;
 
-                // Move Mode processing pipeline branch
                 if (currentMode === 'move') {
-                    if (isDrawingShape) {
-                        if (currentTool !== 'free' && lastX !== null && lastY !== null) {
-                            drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, false);
-                        }
-                        isDrawingShape = false;
-                    }
+                    if (isDrawingShape) isDrawingShape = false;
                     statusText.innerText = "🖐️ Move Mode Active";
-                    prevX = null; prevY = null; lastX = null; lastY = null;
+                    prevX = null; prevY = null;
 
                     bgCtx.beginPath();
                     bgCtx.arc(currentX, currentY, 12, 0, 2 * Math.PI);
@@ -477,18 +556,22 @@
                     bgCtx.lineWidth = 2;
                     bgCtx.stroke();
                 }
-                // Core drawing mode logic
                 else if (indexUp && !middleUp) {
-                    if (!isDrawingShape) {
-                        startX = currentX;
-                        startY = currentY;
-                        isDrawingShape = true;
+                    // Check if current configuration is the Fill Tool
+                    if (currentTool === 'fill') {
+                        statusText.innerText = "🪣 Dropping Color Fill...";
+                        if (!hasFilledThisStroke) {
+                            saveState(); // Commit current layout state before running fill logic
+                            floodFill(currentX, currentY, currentColor);
+                            hasFilledThisStroke = true;
+                        }
                     }
-                    lastX = currentX;
-                    lastY = currentY;
-
-                    if (currentTool === 'free') {
+                    // Handle standard freehand logic
+                    else if (currentTool === 'free') {
                         statusText.innerText = currentMode === 'draw' ? "🎨 Drawing..." : "🧼 Erasing...";
+                        if (prevX === null && prevY === null) {
+                            saveState();
+                        }
                         if (prevX !== null && prevY !== null) {
                             drawCtx.save();
                             drawCtx.beginPath();
@@ -509,31 +592,44 @@
                         }
                         prevX = currentX;
                         prevY = currentY;
-                    } else {
-                        statusText.innerText = `📐 Previewing Shape (${currentTool})...`;
+                    }
+                    // Shape drawing logic
+                    else {
+                        statusText.innerText = `📐 Previewing ${currentTool}...`;
+                        if (!isDrawingShape) {
+                            saveState();
+                            startX = currentX;
+                            startY = currentY;
+                            isDrawingShape = true;
+                        }
+                        lastX = currentX;
+                        lastY = currentY;
                         drawShape(bgCtx, currentTool, startX, startY, currentX, currentY, currentColor, currentMode === 'erase');
                     }
                 }
-                // Hover gesture processing branch
                 else {
+                    // Reset single fill lock parameters upon finger state modifications
+                    hasFilledThisStroke = false;
                     if (isDrawingShape) {
-                        if (currentTool !== 'free' && lastX !== null && lastY !== null) {
+                        if (currentTool !== 'free' && currentTool !== 'fill' && lastX !== null && lastY !== null) {
                             drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, currentMode === 'erase');
                         }
                         isDrawingShape = false;
                     }
                     statusText.innerText = "✌️ Hover Mode";
-                    prevX = null; prevY = null; lastX = null; lastY = null;
+                    prevX = null; prevY = null;
 
+                    // Navigation targeting parameters indicators
                     bgCtx.beginPath();
-                    bgCtx.arc(currentX, currentY, currentMode === 'erase' ? 20 : 8, 0, 2 * Math.PI);
-                    bgCtx.strokeStyle = currentMode === 'erase' ? '#ef4444' : currentColor;
+                    bgCtx.arc(currentX, currentY, currentTool === 'fill' ? 14 : (currentMode === 'erase' ? 20 : 8), 0, 2 * Math.PI);
+                    bgCtx.strokeStyle = currentMode === 'erase' ? '#ef4444' : (currentTool === 'fill' ? '#38bdf8' : currentColor);
                     bgCtx.lineWidth = 2;
                     bgCtx.stroke();
                 }
             } else {
+                hasFilledThisStroke = false;
                 if (isDrawingShape) {
-                    if (currentTool !== 'free' && lastX !== null && lastY !== null) {
+                    if (currentTool !== 'free' && currentTool !== 'fill' && lastX !== null && lastY !== null) {
                         drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, currentMode === 'erase');
                     }
                     isDrawingShape = false;
@@ -542,12 +638,12 @@
                     statusText.innerText = "No Hand Detected";
                     statusDot.style.backgroundColor = "#eab308";
                 }
-                prevX = null; prevY = null; lastX = null; lastY = null;
+                prevX = null; prevY = null;
             }
             bgCtx.restore();
         }
 
-        // Initialize Native Core MediaPipe Modules
+        // Initialize Native Core Objects
         try {
             const MediaPipeHands = window.Hands || (typeof Hands !== 'undefined' ? Hands : null);
             const MediaPipeCamera = window.Camera || (typeof Camera !== 'undefined' ? Camera : null);
@@ -567,11 +663,8 @@
             hands.onResults(onResults);
 
             const camera = new MediaPipeCamera(videoElement, {
-                onFrame: async () => {
-                    await hands.send({image: videoElement});
-                },
-                width: 640,
-                height: 480
+                onFrame: async () => { await hands.send({image: videoElement}); },
+                width: 640, height: 480
             });
             camera.start();
 
