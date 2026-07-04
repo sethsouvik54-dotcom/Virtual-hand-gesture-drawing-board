@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Virtual Drawing Board Max</title>
+
+    <script src="https://unpkg.com/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: #1e293b;
+            --accent: #38bdf8;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        header h1 {
+            font-size: 2.2rem;
+            color: var(--accent);
+            margin-bottom: 0.25rem;
+        }
+
+        header p {
+            color: var(--text-sub);
+            font-size: 0.95rem;
+        }
+
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            align-items: center;
+            max-width: 1000px;
+            width: 100%;
+        }
+
+        /* Modern Configurable Control Panel Stack */
+        .control-panel {
+            background: var(--panel-bg);
+            padding: 1.25rem 2rem;
+            border-radius: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            width: 100%;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .panel-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1.5rem;
+        }
+
+        .panel-section {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+        }
+
+        .section-label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-sub);
+            font-weight: 600;
+            margin-right: 0.4rem;
+        }
+
+        /* Color Options Grid */
+        .color-palette {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .color-picker {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .color-picker:hover {
+            transform: scale(1.2);
+        }
+
+        .color-picker.active {
+            border-color: #fff;
+            box-shadow: 0 0 10px rgba(255,255,255,0.6);
+            transform: scale(1.1);
+        }
+
+        /* Mode & Tool Buttons */
+        button {
+            padding: 0.55rem 1.1rem;
+            border: none;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .btn-mode {
+            background: #334155;
+            color: var(--text-main);
+        }
+
+        .btn-mode:hover {
+            background: #475569;
+        }
+
+        .btn-mode.active {
+            background: var(--accent);
+            color: #0f172a;
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+        }
+
+        .btn-clear {
+            background: #ef4444;
+            color: white;
+        }
+
+        .btn-clear:hover {
+            background: #dc2626;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+        }
+
+        /* Stacked Mirror Canvas Frame Setup */
+        .board-container {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+            background: #000;
+            transform: scaleX(-1);
+        }
+
+        .video-hidden {
+            display: none;
+        }
+
+        .layer-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        #canvas-draw {
+            z-index: 5;
+        }
+
+        #canvas-bg {
+            z-index: 1;
+        }
+
+        /* Floating Info Badge Overlay */
+        .status-badge {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(15, 23, 42, 0.85);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            z-index: 10;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transform: scaleX(-1);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .indicator-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🎨 AI Virtual Drawing Board Max</h1>
+        <p>☝️ Index up to <b>Draw / Lock Shape</b> | ✌️ Index + Middle up to <b>Hover / Adjust Size</b> | Switch to <b>Move</b> to transition freely</p>
+    </header>
+
+    <div class="workspace">
+        <div class="control-panel">
+            <div class="panel-row">
+                <div class="panel-section">
+                    <span class="section-label">Colors</span>
+                    <div class="color-palette">
+                        <div class="color-picker active" style="background-color: #ef4444;" data-color="#ef4444" title="Red"></div>
+                        <div class="color-picker" style="background-color: #22c55e;" data-color="#22c55e" title="Green"></div>
+                        <div class="color-picker" style="background-color: #3b82f6;" data-color="#3b82f6" title="Blue"></div>
+                        <div class="color-picker" style="background-color: #eab308;" data-color="#eab308" title="Yellow"></div>
+                        <div class="color-picker" style="background-color: #ff671f;" data-color="#ff671f" title="Saffron"></div>
+                        <div class="color-picker" style="background-color: #ec4899;" data-color="#ec4899" title="Pink"></div>
+                        <div class="color-picker" style="background-color: #8b5cf6;" data-color="#8b5cf6" title="Violet"></div>
+                        <div class="color-picker" style="background-color: #64748b;" data-color="#64748b" title="Grey"></div>
+                        <div class="color-picker" style="background-color: #000000;" data-color="#000000" title="Black"></div>
+                        <div class="color-picker" style="background-color: #ffffff;" data-color="#ffffff" title="White"></div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <span class="section-label">System Mode</span>
+                    <button class="btn-mode active" id="mode-draw-btn">✏️ Brush</button>
+                    <button class="btn-mode" id="mode-erase-btn">🧼 Eraser</button>
+                    <button class="btn-mode" id="mode-move-btn">🖐️ Move</button>
+                </div>
+            </div>
+
+            <div class="panel-row" style="border-top: 1px solid rgba(255,255,255,0.05); padding-top: 0.8rem;">
+                <div class="panel-section">
+                    <span class="section-label">Tools & Shapes</span>
+                    <button class="btn-mode active" id="tool-free">✍️ Freehand</button>
+                    <button class="btn-mode" id="tool-line">📏 St. Line</button>
+                    <button class="btn-mode" id="tool-curve">↪️ Curve</button>
+                    <button class="btn-mode" id="tool-rect">🟩 Rectangle</button>
+                    <button class="btn-mode" id="tool-square">⬜ Square</button>
+                    <button class="btn-mode" id="tool-circle">⭕ Circle</button>
+                    <button class="btn-mode" id="tool-oval">🥚 Oval</button>
+                    <button class="btn-mode" id="tool-triangle">🔺 Triangle</button>
+                </div>
+
+                <div class="panel-section">
+                    <button class="btn-clear" id="clear-btn">🗑️ Reset Board</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="board-container">
+            <div class="status-badge">
+                <div class="indicator-dot" id="status-dot"></div>
+                <span id="status-text">Connecting Camera...</span>
+            </div>
+
+            <video class="video-hidden"></video>
+            <canvas id="canvas-bg" class="layer-canvas" width="640" height="480"></canvas>
+            <canvas id="canvas-draw" class="layer-canvas" width="640" height="480"></canvas>
+        </div>
+    </div>
+
+    <script>
+        /* global Hands, Camera, drawConnectors, drawLandmarks, HAND_CONNECTIONS */
+
+        const videoElement = document.querySelector('.video-hidden');
+        const bgCanvas = document.getElementById('canvas-bg');
+        const bgCtx = bgCanvas.getContext('2d');
+        const drawCanvas = document.getElementById('canvas-draw');
+        const drawCtx = drawCanvas.getContext('2d');
+
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+
+        // Internal Context State Matrix
+        let currentColor = '#ef4444';
+        let currentMode = 'draw';  // Options: 'draw', 'erase', 'move'
+        let currentTool = 'free';  // Options: 'free', 'line', 'curve', 'rect', 'square', 'circle', 'oval', 'triangle'
+
+        // Shape Memory Coordinates
+        let startX = null;
+        let startY = null;
+        let lastX = null;
+        let lastY = null;
+        let isDrawingShape = false;
+        let prevX = null;
+        let prevY = null;
+
+        // Manage Color Palette Selector Node Loops
+        document.querySelectorAll('.color-picker').forEach(picker => {
+            picker.addEventListener('click', (e) => {
+                document.querySelectorAll('.color-picker').forEach(p => p.classList.remove('active'));
+                e.target.classList.add('active');
+                currentColor = e.target.getAttribute('data-color');
+                if (currentMode === 'move' || currentMode === 'erase') {
+                    setSystemMode('draw');
+                }
+            });
+        });
+
+        // System mode toggling logic
+        const drawBtn = document.getElementById('mode-draw-btn');
+        const eraseBtn = document.getElementById('mode-erase-btn');
+        const moveBtn = document.getElementById('mode-move-btn');
+
+        function setSystemMode(mode) {
+            currentMode = mode;
+            drawBtn.classList.remove('active');
+            eraseBtn.classList.remove('active');
+            moveBtn.classList.remove('active');
+
+            if(mode === 'draw') drawBtn.classList.add('active');
+            else if(mode === 'erase') eraseBtn.classList.add('active');
+            else if(mode === 'move') moveBtn.classList.add('active');
+        }
+
+        drawBtn.addEventListener('click', () => setSystemMode('draw'));
+        eraseBtn.addEventListener('click', () => setSystemMode('erase'));
+        moveBtn.addEventListener('click', () => setSystemMode('move'));
+
+        // Shape Selection Tool Handling Setup Loops
+        const toolButtons = {
+            'free': document.getElementById('tool-free'),
+            'line': document.getElementById('tool-line'),
+            'curve': document.getElementById('tool-curve'),
+            'rect': document.getElementById('tool-rect'),
+            'square': document.getElementById('tool-square'),
+            'circle': document.getElementById('tool-circle'),
+            'oval': document.getElementById('tool-oval'),
+            'triangle': document.getElementById('tool-triangle')
+        };
+
+        Object.keys(toolButtons).forEach(tool => {
+            toolButtons[tool].addEventListener('click', () => {
+                Object.keys(toolButtons).forEach(t => toolButtons[t].classList.remove('active'));
+                toolButtons[tool].classList.add('active');
+                currentTool = tool;
+                if (currentMode === 'move') setSystemMode('draw');
+            });
+        });
+
+        // Reset Board Handler Trigger
+        document.getElementById('clear-btn').addEventListener('click', () => {
+            drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        });
+
+        // Unified Vector Shape Drawing Processor Engine
+        function drawShape(ctx, shape, x1, y1, x2, y2, color, isEraser) {
+            ctx.save();
+            ctx.beginPath();
+
+            if (isEraser) {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.lineWidth = 40;
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 6;
+            }
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            switch(shape) {
+                case 'line':
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    break;
+                case 'rect':
+                    ctx.rect(x1, y1, x2 - x1, y2 - y1);
+                    break;
+                case 'square':
+                    let side = Math.min(Math.abs(x2 - x1), Math.abs(y2 - y1));
+                    let sx = x2 >= x1 ? 1 : -1;
+                    let sy = y2 >= y1 ? 1 : -1;
+                    ctx.rect(x1, y1, side * sx, side * sy);
+                    break;
+                case 'circle':
+                    let radius = Math.hypot(x2 - x1, y2 - y1);
+                    ctx.arc(x1, y1, radius, 0, 2 * Math.PI);
+                    break;
+                case 'oval':
+                    let cx = (x1 + x2) / 2;
+                    let cy = (y1 + y2) / 2;
+                    let rx = Math.abs(x2 - x1) / 2;
+                    let ry = Math.abs(y2 - y1) / 2;
+                    if (rx > 0 && ry > 0) {
+                        ctx.ellipse(cx, cy, rx, ry, 0, 0, 2 * Math.PI);
+                    }
+                    break;
+                case 'triangle':
+                    ctx.moveTo((x1 + x2) / 2, y1);
+                    ctx.lineTo(x1, y2);
+                    ctx.lineTo(x2, y2);
+                    ctx.closePath();
+                    break;
+                case 'curve':
+                    let mx = (x1 + x2) / 2;
+                    let my = (y1 + y2) / 2;
+                    // Midpoint perpendicular offset vectors create a clean quadratic curvature structure
+                    let ox = -(y2 - y1) * 0.25;
+                    let oy = (x2 - x1) * 0.25;
+                    ctx.moveTo(x1, y1);
+                    ctx.quadraticCurveTo(mx + ox, my + oy, x2, y2);
+                    break;
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Framework MediaPipe Loop Processor Pipeline
+        function onResults(results) {
+            if (statusText.innerText === "Connecting Camera...") {
+                statusText.innerText = "No Hand Detected";
+                statusDot.style.backgroundColor = "#eab308";
+            }
+
+            bgCtx.save();
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+            bgCtx.drawImage(results.image, 0, 0, bgCanvas.width, bgCanvas.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                statusText.innerText = "Tracking Hand";
+                statusDot.style.backgroundColor = "#22c55e";
+
+                if (window.drawConnectors && window.HAND_CONNECTIONS) {
+                    window.drawConnectors(bgCtx, landmarks, window.HAND_CONNECTIONS, {color: 'rgba(255,255,255,0.25)', lineWidth: 2});
+                }
+                if (window.drawLandmarks) {
+                    window.drawLandmarks(bgCtx, landmarks, {color: '#38bdf8', lineWidth: 1, radius: 2});
+                }
+
+                const indexUp = landmarks[8].y < landmarks[6].y;
+                const middleUp = landmarks[12].y < landmarks[10].y;
+
+                const currentX = landmarks[8].x * drawCanvas.width;
+                const currentY = landmarks[8].y * drawCanvas.height;
+
+                // Move Mode processing pipeline branch
+                if (currentMode === 'move') {
+                    if (isDrawingShape) {
+                        if (currentTool !== 'free' && lastX !== null && lastY !== null) {
+                            drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, false);
+                        }
+                        isDrawingShape = false;
+                    }
+                    statusText.innerText = "🖐️ Move Mode Active";
+                    prevX = null; prevY = null; lastX = null; lastY = null;
+
+                    bgCtx.beginPath();
+                    bgCtx.arc(currentX, currentY, 12, 0, 2 * Math.PI);
+                    bgCtx.strokeStyle = '#64748b';
+                    bgCtx.lineWidth = 2;
+                    bgCtx.stroke();
+                }
+                // Core drawing mode logic
+                else if (indexUp && !middleUp) {
+                    if (!isDrawingShape) {
+                        startX = currentX;
+                        startY = currentY;
+                        isDrawingShape = true;
+                    }
+                    lastX = currentX;
+                    lastY = currentY;
+
+                    if (currentTool === 'free') {
+                        statusText.innerText = currentMode === 'draw' ? "🎨 Drawing..." : "🧼 Erasing...";
+                        if (prevX !== null && prevY !== null) {
+                            drawCtx.save();
+                            drawCtx.beginPath();
+                            drawCtx.moveTo(prevX, prevY);
+                            drawCtx.lineTo(currentX, currentY);
+                            if (currentMode === 'erase') {
+                                drawCtx.globalCompositeOperation = 'destination-out';
+                                drawCtx.lineWidth = 40;
+                            } else {
+                                drawCtx.globalCompositeOperation = 'source-over';
+                                drawCtx.strokeStyle = currentColor;
+                                drawCtx.lineWidth = 6;
+                            }
+                            drawCtx.lineCap = 'round';
+                            drawCtx.lineJoin = 'round';
+                            drawCtx.stroke();
+                            drawCtx.restore();
+                        }
+                        prevX = currentX;
+                        prevY = currentY;
+                    } else {
+                        statusText.innerText = `📐 Previewing Shape (${currentTool})...`;
+                        drawShape(bgCtx, currentTool, startX, startY, currentX, currentY, currentColor, currentMode === 'erase');
+                    }
+                }
+                // Hover gesture processing branch
+                else {
+                    if (isDrawingShape) {
+                        if (currentTool !== 'free' && lastX !== null && lastY !== null) {
+                            drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, currentMode === 'erase');
+                        }
+                        isDrawingShape = false;
+                    }
+                    statusText.innerText = "✌️ Hover Mode";
+                    prevX = null; prevY = null; lastX = null; lastY = null;
+
+                    bgCtx.beginPath();
+                    bgCtx.arc(currentX, currentY, currentMode === 'erase' ? 20 : 8, 0, 2 * Math.PI);
+                    bgCtx.strokeStyle = currentMode === 'erase' ? '#ef4444' : currentColor;
+                    bgCtx.lineWidth = 2;
+                    bgCtx.stroke();
+                }
+            } else {
+                if (isDrawingShape) {
+                    if (currentTool !== 'free' && lastX !== null && lastY !== null) {
+                        drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, currentMode === 'erase');
+                    }
+                    isDrawingShape = false;
+                }
+                if (statusText.innerText !== "No Hand Detected") {
+                    statusText.innerText = "No Hand Detected";
+                    statusDot.style.backgroundColor = "#eab308";
+                }
+                prevX = null; prevY = null; lastX = null; lastY = null;
+            }
+            bgCtx.restore();
+        }
+
+        // Initialize Native Core MediaPipe Modules
+        try {
+            const MediaPipeHands = window.Hands || (typeof Hands !== 'undefined' ? Hands : null);
+            const MediaPipeCamera = window.Camera || (typeof Camera !== 'undefined' ? Camera : null);
+
+            if (!MediaPipeHands || !MediaPipeCamera) throw new Error("Initialization Failure.");
+
+            const hands = new MediaPipeHands({locateFile: (file) => {
+                return `https://unpkg.com/@mediapipe/hands/${file}`;
+            }});
+
+            hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.75,
+                minTrackingConfidence: 0.75
+            });
+            hands.onResults(onResults);
+
+            const camera = new MediaPipeCamera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({image: videoElement});
+                },
+                width: 640,
+                height: 480
+            });
+            camera.start();
+
+        } catch (err) {
+            statusText.innerText = "Engine Error";
+            console.error(err.message);
+        }
+    </script>
+</body>
+</html>
