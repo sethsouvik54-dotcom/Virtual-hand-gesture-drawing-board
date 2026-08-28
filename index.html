@@ -3,17 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Virtual Drawing Board Ultra</title>
+    <title>AI Virtual Drawing Board Ultra v4.0</title>
 
+    <!-- MediaPipe dependencies -->
     <script src="https://unpkg.com/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <!-- Tesseract.js OCR Engine -->
+    <script src="https://unpkg.com/tesseract.js@5.0.5/dist/tesseract.min.js"></script>
 
     <style>
         :root {
             --bg-dark: #0f172a;
             --panel-bg: #1e293b;
             --accent: #38bdf8;
+            --accent-green: #22c55e;
             --text-main: #f8fafc;
             --text-sub: #94a3b8;
         }
@@ -54,13 +59,13 @@
         .workspace {
             display: flex;
             flex-direction: column;
-            gap: 1.5rem;
+            gap: 1.25rem;
             align-items: center;
             max-width: 1050px;
             width: 100%;
         }
 
-        /* Responsive UI Dashboard Control Box */
+        /* Responsive Dashboard Control Box */
         .control-panel {
             background: var(--panel-bg);
             padding: 1.25rem 2rem;
@@ -152,6 +157,16 @@
             box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
         }
 
+        .btn-ai {
+            background: linear-gradient(135deg, #a855f7, #6366f1);
+            color: white;
+        }
+
+        .btn-ai:hover {
+            opacity: 0.9;
+            box-shadow: 0 0 15px rgba(168, 85, 247, 0.4);
+        }
+
         .btn-undo {
             background: #475569;
             color: white;
@@ -171,7 +186,47 @@
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
         }
 
-        /* Canvas Stack Frame Container */
+        /* OCR Results Dashboard */
+        .ocr-results-panel {
+            background: var(--panel-bg);
+            border-radius: 16px;
+            padding: 1rem 1.5rem;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .ocr-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+            flex: 1;
+        }
+
+        .ocr-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-sub);
+        }
+
+        .ocr-value {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--accent);
+            min-height: 1.6rem;
+            word-break: break-all;
+        }
+
+        .ocr-value.math-res {
+            color: var(--accent-green);
+        }
+
+        /* Canvas Frame Container */
         .board-container {
             position: relative;
             width: 640px;
@@ -203,7 +258,7 @@
             z-index: 1;
         }
 
-        /* Context Telemetry Overlay Badge */
+        /* Status Overlay Badge */
         .status-badge {
             position: absolute;
             top: 15px;
@@ -231,11 +286,12 @@
 <body>
 
     <header>
-        <h1>🎨 AI Virtual Drawing Board Ultra</h1>
-        <p>☝️ Index Up to <b>Draw / Fill Area</b> | ✌️ Index + Middle up to <b>Hover</b> | Use <b>Undo</b> to step backward</p>
+        <h1>🎨 AI Virtual Drawing Board Ultra v4.0</h1>
+        <p>☝️ Index Up: <b>Draw</b> | 🖐️ Pinch: <b>Move Canvas</b> | 🧠 OCR: <b>Recognize Text & Solve Math</b></p>
     </header>
 
     <div class="workspace">
+        <!-- Control Dashboard -->
         <div class="control-panel">
             <div class="panel-row">
                 <div class="panel-section">
@@ -255,10 +311,10 @@
                 </div>
 
                 <div class="panel-section">
-                    <span class="section-label">System Mode</span>
+                    <span class="section-label">Mode</span>
                     <button class="btn-mode active" id="mode-draw-btn">✏️ Brush</button>
                     <button class="btn-mode" id="mode-erase-btn">🧼 Eraser</button>
-                    <button class="btn-mode" id="mode-move-btn">🖐️ Move</button>
+                    <button class="btn-mode" id="mode-move-btn">🖐️ Move/Pan</button>
                 </div>
             </div>
 
@@ -267,22 +323,33 @@
                     <span class="section-label">Tools & Shapes</span>
                     <button class="btn-mode active" id="tool-free">✍️ Freehand</button>
                     <button class="btn-mode" id="tool-fill">🪣 Color Fill</button>
-                    <button class="btn-mode" id="tool-line">📏 St. Line</button>
-                    <button class="btn-mode" id="tool-curve">↪️ Curve</button>
-                    <button class="btn-mode" id="tool-rect">🟩 Rectangle</button>
-                    <button class="btn-mode" id="tool-square">⬜ Square</button>
+                    <button class="btn-mode" id="tool-line">📏 Line</button>
+                    <button class="btn-mode" id="tool-rect">🟩 Rect</button>
                     <button class="btn-mode" id="tool-circle">⭕ Circle</button>
-                    <button class="btn-mode" id="tool-oval">🥚 Oval</button>
                     <button class="btn-mode" id="tool-triangle">🔺 Triangle</button>
                 </div>
 
                 <div class="panel-section">
+                    <button class="btn-ai" id="ocr-btn">🧠 OCR & Solve</button>
                     <button class="btn-undo" id="undo-btn">↩️ Undo</button>
-                    <button class="btn-clear" id="clear-btn">🗑️ Reset Board</button>
+                    <button class="btn-clear" id="clear-btn">🗑️ Clear</button>
                 </div>
             </div>
         </div>
 
+        <!-- Handwritten OCR & Math Output Box -->
+        <div class="ocr-results-panel">
+            <div class="ocr-field">
+                <span class="ocr-label">Recognized Handwriting</span>
+                <span class="ocr-value" id="ocr-text-output">Draw text or expression, then click OCR</span>
+            </div>
+            <div class="ocr-field" style="max-width: 240px;">
+                <span class="ocr-label">Calculated Math Result</span>
+                <span class="ocr-value math-res" id="ocr-math-output">--</span>
+            </div>
+        </div>
+
+        <!-- Drawing Canvas Container -->
         <div class="board-container">
             <div class="status-badge">
                 <div class="indicator-dot" id="status-dot"></div>
@@ -296,7 +363,7 @@
     </div>
 
     <script>
-        /* global Hands, Camera, drawConnectors, drawLandmarks, HAND_CONNECTIONS */
+        /* global Hands, Camera, drawConnectors, drawLandmarks, HAND_CONNECTIONS, Tesseract */
 
         const videoElement = document.querySelector('.video-hidden');
         const bgCanvas = document.getElementById('canvas-bg');
@@ -307,14 +374,25 @@
         const statusDot = document.getElementById('status-dot');
         const statusText = document.getElementById('status-text');
 
+        const ocrTextOutput = document.getElementById('ocr-text-output');
+        const ocrMathOutput = document.getElementById('ocr-math-output');
+        const ocrBtn = document.getElementById('ocr-btn');
+
         // State Machine Variables
         let currentColor = '#ef4444';
         let currentMode = 'draw';
         let currentTool = 'free';
 
-        // Memory History Vectors
+        // History
         let undoStack = [];
         const MAX_HISTORY = 20;
+
+        // Pan/Move Parameters
+        let isDraggingCanvas = false;
+        let dragStartX = null;
+        let dragStartY = null;
+        let canvasOffsetX = 0;
+        let canvasOffsetY = 0;
 
         // Vector Shape Reference Indexes
         let startX = null;
@@ -331,29 +409,33 @@
             if (undoStack.length >= MAX_HISTORY) {
                 undoStack.shift();
             }
-            undoStack.push(drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+            undoStack.push({
+                imageData: drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height),
+                offsetX: canvasOffsetX,
+                offsetY: canvasOffsetY
+            });
         }
 
         document.getElementById('undo-btn').addEventListener('click', () => {
             if (undoStack.length > 0) {
                 const previousState = undoStack.pop();
-                drawCtx.putImageData(previousState, 0, 0);
+                drawCtx.putImageData(previousState.imageData, 0, 0);
+                canvasOffsetX = previousState.offsetX;
+                canvasOffsetY = previousState.offsetY;
             } else {
                 statusText.innerText = "Nothing to Undo!";
             }
         });
 
-        // Hex to RGBA Structural Converter
+        // Hex to RGBA Converter
         function hexToRgba(hex) {
             let c = hex.substring(1);
-            if(c.length === 3) {
-                c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
-            }
+            if(c.length === 3) c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
             const num = parseInt(c, 16);
             return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255, a: 255 };
         }
 
-        // Optimized Non-Recursive Stack-Based Flood Fill Algorithm
+        // Flood Fill Algorithm
         function floodFill(startX, startY, fillColorHex) {
             startX = Math.floor(startX);
             startY = Math.floor(startY);
@@ -372,7 +454,6 @@
             const targetB = data[targetIdx+2];
             const targetA = data[targetIdx+3];
 
-            // Prevent filling if clicking exactly on its matching filled color
             if (Math.abs(targetR - fillRgba.r) < 20 && Math.abs(targetG - fillRgba.g) < 20 &&
                 Math.abs(targetB - fillRgba.b) < 20 && Math.abs(targetA - fillRgba.a) < 20) return;
 
@@ -410,7 +491,7 @@
             drawCtx.putImageData(imageData, 0, 0);
         }
 
-        // Color Element Selection Logic Loop
+        // Color Selection Logic
         document.querySelectorAll('.color-picker').forEach(picker => {
             picker.addEventListener('click', (e) => {
                 document.querySelectorAll('.color-picker').forEach(p => p.classList.remove('active'));
@@ -420,7 +501,7 @@
             });
         });
 
-        // System Configuration Button Handles
+        // Mode Toggles
         const drawBtn = document.getElementById('mode-draw-btn');
         const eraseBtn = document.getElementById('mode-erase-btn');
         const moveBtn = document.getElementById('mode-move-btn');
@@ -438,37 +519,59 @@
 
         drawBtn.addEventListener('click', () => setSystemMode('draw'));
         eraseBtn.addEventListener('click', () => setSystemMode('erase'));
-        moveBtn.addEventListener('click', () => setSystemMode('move'));
+        moveBtn.addEventListener('click', () => {
+            if (currentMode === 'move') {
+                canvasOffsetX = 0;
+                canvasOffsetY = 0;
+                statusText.innerText = "Canvas Position Reset";
+            }
+            setSystemMode('move');
+        });
 
-        // Shape Tool Selection Handling Array
+        // Shape Selection
         const toolButtons = {
             'free': document.getElementById('tool-free'),
             'fill': document.getElementById('tool-fill'),
             'line': document.getElementById('tool-line'),
-            'curve': document.getElementById('tool-curve'),
             'rect': document.getElementById('tool-rect'),
-            'square': document.getElementById('tool-square'),
             'circle': document.getElementById('tool-circle'),
-            'oval': document.getElementById('tool-oval'),
             'triangle': document.getElementById('tool-triangle')
         };
 
         Object.keys(toolButtons).forEach(tool => {
-            toolButtons[tool].addEventListener('click', () => {
-                Object.keys(toolButtons).forEach(t => toolButtons[t].classList.remove('active'));
-                toolButtons[tool].classList.add('active');
-                currentTool = tool;
-                if (currentMode === 'move') setSystemMode('draw');
-            });
+            if (toolButtons[tool]) {
+                toolButtons[tool].addEventListener('click', () => {
+                    Object.keys(toolButtons).forEach(t => toolButtons[t] && toolButtons[t].classList.remove('active'));
+                    toolButtons[tool].classList.add('active');
+                    currentTool = tool;
+                    if (currentMode === 'move') setSystemMode('draw');
+                });
+            }
         });
 
-        // Master Clear Trigger
+        // Clear Canvas
         document.getElementById('clear-btn').addEventListener('click', () => {
             saveState();
             drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+            canvasOffsetX = 0;
+            canvasOffsetY = 0;
+            ocrTextOutput.innerText = "Draw text or expression, then click OCR";
+            ocrMathOutput.innerText = "--";
         });
 
-        // Unified Geometric Drawing Profiles
+        // Translate Canvas Helper
+        function translateCanvas(dx, dy) {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = drawCanvas.width;
+            tempCanvas.height = drawCanvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(drawCanvas, 0, 0);
+
+            drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+            drawCtx.drawImage(tempCanvas, dx, dy);
+        }
+
+        // Shape Renderer
         function drawShape(ctx, shape, x1, y1, x2, y2, color, isEraser) {
             ctx.save();
             ctx.beginPath();
@@ -491,32 +594,116 @@
                 case 'rect':
                     ctx.rect(x1, y1, x2 - x1, y2 - y1);
                     break;
-                case 'square':
-                    let side = Math.min(Math.abs(x2 - x1), Math.abs(y2 - y1));
-                    ctx.rect(x1, y1, side * (x2 >= x1 ? 1 : -1), side * (y2 >= y1 ? 1 : -1));
-                    break;
                 case 'circle':
                     ctx.arc(x1, y1, Math.hypot(x2 - x1, y2 - y1), 0, 2 * Math.PI);
                     break;
-                case 'oval':
-                    let cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-                    let rx = Math.abs(x2 - x1) / 2, ry = Math.abs(y2 - y1) / 2;
-                    if (rx > 0 && ry > 0) ctx.ellipse(cx, cy, rx, ry, 0, 0, 2 * Math.PI);
-                    break;
                 case 'triangle':
                     ctx.moveTo((x1 + x2) / 2, y1); ctx.lineTo(x1, y2); ctx.lineTo(x2, y2); ctx.closePath();
-                    break;
-                case 'curve':
-                    let mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-                    ctx.moveTo(x1, y1);
-                    ctx.quadraticCurveTo(mx - (y2 - y1) * 0.25, my + (x2 - x1) * 0.25, x2, y2);
                     break;
             }
             ctx.stroke();
             ctx.restore();
         }
 
-        // Framework Render Pipeline Loops
+        // ==========================================
+        // FEATURE: HANDWRITTEN OCR & MATH EVALUATOR
+        // ==========================================
+
+        // Safe Math Expression Evaluator
+        function evaluateMathExpression(rawText) {
+            try {
+                // Clean OCR text into standardized mathematical syntax
+                let cleaned = rawText
+                    .replace(/[^0-9+\-*/().^sqrtsqrtpie\s]/gi, '') // Filter non-math chars
+                    .replace(/x|X/g, '*')                         // Convert 'x' or 'X' multiplication to '*'
+                    .replace(/÷/g, '/')                           // Division operator
+                    .replace(/sqrt\(([^)]+)\)/gi, 'Math.sqrt($1)')
+                    .trim();
+
+                if (!cleaned || !/\d/.test(cleaned)) return null;
+
+                // Evaluate math securely using strict Function construction
+                const result = new Function(`'use strict'; return (${cleaned})`)();
+
+                if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
+                    return Number.isInteger(result) ? result : result.toFixed(4);
+                }
+                return null;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        // Preprocess canvas image for optimal Tesseract OCR accuracy
+        function getProcessedOCRCanvas() {
+            const ocrCanvas = document.createElement('canvas');
+            ocrCanvas.width = drawCanvas.width;
+            ocrCanvas.height = drawCanvas.height;
+            const ocrCtx = ocrCanvas.getContext('2d');
+
+            // Draw high-contrast white background with inverted black strokes
+            ocrCtx.fillStyle = '#ffffff';
+            ocrCtx.fillRect(0, 0, ocrCanvas.width, ocrCanvas.height);
+            ocrCtx.drawImage(drawCanvas, 0, 0);
+
+            // Binarization & contrast adjustment for OCR sharpness
+            const imgData = ocrCtx.getImageData(0, 0, ocrCanvas.width, ocrCanvas.height);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+                // If pixel is transparent/white background vs colored drawing stroke
+                if (d[i] > 200 && d[i+1] > 200 && d[i+2] > 200) {
+                    d[i] = 255; d[i+1] = 255; d[i+2] = 255;
+                } else {
+                    d[i] = 0; d[i+1] = 0; d[i+2] = 0; // Turn stroke to pure black
+                }
+            }
+            ocrCtx.putImageData(imgData, 0, 0);
+            return ocrCanvas;
+        }
+
+        // Run OCR Engine
+        ocrBtn.addEventListener('click', async () => {
+            ocrTextOutput.innerText = "Analyzing canvas handwriting...";
+            ocrMathOutput.innerText = "...";
+            ocrBtn.disabled = true;
+
+            try {
+                const preparedCanvas = getProcessedOCRCanvas();
+                const worker = await Tesseract.createWorker('eng');
+
+                // Limit parameters for faster, math-optimized character recognition
+                await worker.setParameters({
+                    tessedit_char_whitelist: '0123456789+-*/=()abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+                });
+
+                const ret = await worker.recognize(preparedCanvas);
+                await worker.terminate();
+
+                const recognizedText = ret.data.text.trim();
+
+                if (recognizedText.length > 0) {
+                    ocrTextOutput.innerText = `"${recognizedText}"`;
+
+                    const mathResult = evaluateMathExpression(recognizedText);
+                    if (mathResult !== null) {
+                        ocrMathOutput.innerText = mathResult;
+                    } else {
+                        ocrMathOutput.innerText = "Not Math";
+                    }
+                } else {
+                    ocrTextOutput.innerText = "No readable text detected.";
+                    ocrMathOutput.innerText = "--";
+                }
+            } catch (err) {
+                console.error(err);
+                ocrTextOutput.innerText = "OCR Failed";
+                ocrMathOutput.innerText = "Error";
+            } finally {
+                ocrBtn.disabled = false;
+            }
+        });
+
+        // Frame Tracking Loop
         function onResults(results) {
             if (statusText.innerText === "Connecting Camera...") {
                 statusText.innerText = "No Hand Detected";
@@ -545,28 +732,62 @@
                 const currentX = landmarks[8].x * drawCanvas.width;
                 const currentY = landmarks[8].y * drawCanvas.height;
 
+                // Pinch gesture calculation
+                const thumbX = landmarks[4].x * drawCanvas.width;
+                const thumbY = landmarks[4].y * drawCanvas.height;
+                const pinchDist = Math.hypot(thumbX - currentX, thumbY - currentY);
+                const isPinching = pinchDist < 35;
+
+                // MOVE / PAN MODE
                 if (currentMode === 'move') {
                     if (isDrawingShape) isDrawingShape = false;
-                    statusText.innerText = "🖐️ Move Mode Active";
                     prevX = null; prevY = null;
 
-                    bgCtx.beginPath();
-                    bgCtx.arc(currentX, currentY, 12, 0, 2 * Math.PI);
-                    bgCtx.strokeStyle = '#64748b';
-                    bgCtx.lineWidth = 2;
-                    bgCtx.stroke();
+                    if (isPinching) {
+                        statusText.innerText = "✊ Moving Canvas...";
+                        statusDot.style.backgroundColor = "#38bdf8";
+
+                        if (!isDraggingCanvas) {
+                            saveState();
+                            isDraggingCanvas = true;
+                            dragStartX = currentX;
+                            dragStartY = currentY;
+                        } else {
+                            const dx = currentX - dragStartX;
+                            const dy = currentY - dragStartY;
+                            translateCanvas(dx, dy);
+                            canvasOffsetX += dx;
+                            canvasOffsetY += dy;
+                            dragStartX = currentX;
+                            dragStartY = currentY;
+                        }
+
+                        bgCtx.beginPath();
+                        bgCtx.arc((currentX + thumbX) / 2, (currentY + thumbY) / 2, 16, 0, 2 * Math.PI);
+                        bgCtx.fillStyle = '#38bdf8';
+                        bgCtx.fill();
+                    } else {
+                        isDraggingCanvas = false;
+                        statusText.innerText = "🖐️ Pinch (Thumb+Index) to Drag";
+
+                        bgCtx.beginPath();
+                        bgCtx.arc(currentX, currentY, 12, 0, 2 * Math.PI);
+                        bgCtx.strokeStyle = '#64748b';
+                        bgCtx.lineWidth = 2;
+                        bgCtx.stroke();
+                    }
                 }
                 else if (indexUp && !middleUp) {
-                    // Check if current configuration is the Fill Tool
+                    isDraggingCanvas = false;
+
                     if (currentTool === 'fill') {
                         statusText.innerText = "🪣 Dropping Color Fill...";
                         if (!hasFilledThisStroke) {
-                            saveState(); // Commit current layout state before running fill logic
+                            saveState();
                             floodFill(currentX, currentY, currentColor);
                             hasFilledThisStroke = true;
                         }
                     }
-                    // Handle standard freehand logic
                     else if (currentTool === 'free') {
                         statusText.innerText = currentMode === 'draw' ? "🎨 Drawing..." : "🧼 Erasing...";
                         if (prevX === null && prevY === null) {
@@ -593,7 +814,6 @@
                         prevX = currentX;
                         prevY = currentY;
                     }
-                    // Shape drawing logic
                     else {
                         statusText.innerText = `📐 Previewing ${currentTool}...`;
                         if (!isDrawingShape) {
@@ -608,8 +828,8 @@
                     }
                 }
                 else {
-                    // Reset single fill lock parameters upon finger state modifications
                     hasFilledThisStroke = false;
+                    isDraggingCanvas = false;
                     if (isDrawingShape) {
                         if (currentTool !== 'free' && currentTool !== 'fill' && lastX !== null && lastY !== null) {
                             drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, currentMode === 'erase');
@@ -619,7 +839,6 @@
                     statusText.innerText = "✌️ Hover Mode";
                     prevX = null; prevY = null;
 
-                    // Navigation targeting parameters indicators
                     bgCtx.beginPath();
                     bgCtx.arc(currentX, currentY, currentTool === 'fill' ? 14 : (currentMode === 'erase' ? 20 : 8), 0, 2 * Math.PI);
                     bgCtx.strokeStyle = currentMode === 'erase' ? '#ef4444' : (currentTool === 'fill' ? '#38bdf8' : currentColor);
@@ -628,6 +847,7 @@
                 }
             } else {
                 hasFilledThisStroke = false;
+                isDraggingCanvas = false;
                 if (isDrawingShape) {
                     if (currentTool !== 'free' && currentTool !== 'fill' && lastX !== null && lastY !== null) {
                         drawShape(drawCtx, currentTool, startX, startY, lastX, lastY, currentColor, currentMode === 'erase');
@@ -643,7 +863,7 @@
             bgCtx.restore();
         }
 
-        // Initialize Native Core Objects
+        // Initialize MediaPipe Objects
         try {
             const MediaPipeHands = window.Hands || (typeof Hands !== 'undefined' ? Hands : null);
             const MediaPipeCamera = window.Camera || (typeof Camera !== 'undefined' ? Camera : null);
