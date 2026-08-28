@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Virtual Drawing Board Ultra v4.0</title>
+    <title>AI Virtual Drawing Board Ultra v4.1</title>
 
     <!-- MediaPipe dependencies -->
     <script src="https://unpkg.com/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -18,7 +18,6 @@
             --bg-dark: #0f172a;
             --panel-bg: #1e293b;
             --accent: #38bdf8;
-            --accent-green: #22c55e;
             --text-main: #f8fafc;
             --text-sub: #94a3b8;
         }
@@ -65,7 +64,6 @@
             width: 100%;
         }
 
-        /* Responsive Dashboard Control Box */
         .control-panel {
             background: var(--panel-bg);
             padding: 1.25rem 2rem;
@@ -102,7 +100,6 @@
             margin-right: 0.4rem;
         }
 
-        /* Color Options Grid */
         .color-palette {
             display: flex;
             gap: 0.5rem;
@@ -128,7 +125,6 @@
             transform: scale(1.1);
         }
 
-        /* Action Buttons */
         button {
             padding: 0.55rem 1.1rem;
             border: none;
@@ -222,11 +218,6 @@
             word-break: break-all;
         }
 
-        .ocr-value.math-res {
-            color: var(--accent-green);
-        }
-
-        /* Canvas Frame Container */
         .board-container {
             position: relative;
             width: 640px;
@@ -235,7 +226,7 @@
             overflow: hidden;
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
             background: #000;
-            transform: scaleX(-1); /* Unified mirror orientation */
+            transform: scaleX(-1);
         }
 
         .video-hidden {
@@ -258,7 +249,6 @@
             z-index: 1;
         }
 
-        /* Status Overlay Badge */
         .status-badge {
             position: absolute;
             top: 15px;
@@ -286,12 +276,11 @@
 <body>
 
     <header>
-        <h1>🎨 AI Virtual Drawing Board Ultra v4.0</h1>
-        <p>☝️ Index Up: <b>Draw</b> | 🖐️ Pinch: <b>Move Canvas</b> | 🧠 OCR: <b>Recognize Text & Solve Math</b></p>
+        <h1>🎨 AI Virtual Drawing Board Ultra v4.1</h1>
+        <p>☝️ Index Up: <b>Draw</b> | 🖐️ Pinch: <b>Move Canvas</b> | 📝 OCR: <b>Recognize Handwritten Text</b></p>
     </header>
 
     <div class="workspace">
-        <!-- Control Dashboard -->
         <div class="control-panel">
             <div class="panel-row">
                 <div class="panel-section">
@@ -330,26 +319,21 @@
                 </div>
 
                 <div class="panel-section">
-                    <button class="btn-ai" id="ocr-btn">🧠 OCR & Solve</button>
+                    <button class="btn-ai" id="ocr-btn">📝 Recognize Text</button>
                     <button class="btn-undo" id="undo-btn">↩️ Undo</button>
                     <button class="btn-clear" id="clear-btn">🗑️ Clear</button>
                 </div>
             </div>
         </div>
 
-        <!-- Handwritten OCR & Math Output Box -->
+        <!-- Handwritten OCR Output Box -->
         <div class="ocr-results-panel">
             <div class="ocr-field">
-                <span class="ocr-label">Recognized Handwriting</span>
-                <span class="ocr-value" id="ocr-text-output">Draw text or expression, then click OCR</span>
-            </div>
-            <div class="ocr-field" style="max-width: 240px;">
-                <span class="ocr-label">Calculated Math Result</span>
-                <span class="ocr-value math-res" id="ocr-math-output">--</span>
+                <span class="ocr-label">Recognized Text</span>
+                <span class="ocr-value" id="ocr-text-output">Draw text on the canvas, then click Recognize Text</span>
             </div>
         </div>
 
-        <!-- Drawing Canvas Container -->
         <div class="board-container">
             <div class="status-badge">
                 <div class="indicator-dot" id="status-dot"></div>
@@ -375,26 +359,21 @@
         const statusText = document.getElementById('status-text');
 
         const ocrTextOutput = document.getElementById('ocr-text-output');
-        const ocrMathOutput = document.getElementById('ocr-math-output');
         const ocrBtn = document.getElementById('ocr-btn');
 
-        // State Machine Variables
         let currentColor = '#ef4444';
         let currentMode = 'draw';
         let currentTool = 'free';
 
-        // History
         let undoStack = [];
         const MAX_HISTORY = 20;
 
-        // Pan/Move Parameters
         let isDraggingCanvas = false;
         let dragStartX = null;
         let dragStartY = null;
         let canvasOffsetX = 0;
         let canvasOffsetY = 0;
 
-        // Vector Shape Reference Indexes
         let startX = null;
         let startY = null;
         let lastX = null;
@@ -404,7 +383,6 @@
         let prevY = null;
         let hasFilledThisStroke = false;
 
-        // Undo History Core Mechanism
         function saveState() {
             if (undoStack.length >= MAX_HISTORY) {
                 undoStack.shift();
@@ -427,7 +405,6 @@
             }
         });
 
-        // Hex to RGBA Converter
         function hexToRgba(hex) {
             let c = hex.substring(1);
             if(c.length === 3) c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
@@ -435,7 +412,6 @@
             return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255, a: 255 };
         }
 
-        // Flood Fill Algorithm
         function floodFill(startX, startY, fillColorHex) {
             startX = Math.floor(startX);
             startY = Math.floor(startY);
@@ -491,7 +467,6 @@
             drawCtx.putImageData(imageData, 0, 0);
         }
 
-        // Color Selection Logic
         document.querySelectorAll('.color-picker').forEach(picker => {
             picker.addEventListener('click', (e) => {
                 document.querySelectorAll('.color-picker').forEach(p => p.classList.remove('active'));
@@ -501,7 +476,6 @@
             });
         });
 
-        // Mode Toggles
         const drawBtn = document.getElementById('mode-draw-btn');
         const eraseBtn = document.getElementById('mode-erase-btn');
         const moveBtn = document.getElementById('mode-move-btn');
@@ -528,7 +502,6 @@
             setSystemMode('move');
         });
 
-        // Shape Selection
         const toolButtons = {
             'free': document.getElementById('tool-free'),
             'fill': document.getElementById('tool-fill'),
@@ -549,17 +522,14 @@
             }
         });
 
-        // Clear Canvas
         document.getElementById('clear-btn').addEventListener('click', () => {
             saveState();
             drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
             canvasOffsetX = 0;
             canvasOffsetY = 0;
-            ocrTextOutput.innerText = "Draw text or expression, then click OCR";
-            ocrMathOutput.innerText = "--";
+            ocrTextOutput.innerText = "Draw text on the canvas, then click Recognize Text";
         });
 
-        // Translate Canvas Helper
         function translateCanvas(dx, dy) {
             const tempCanvas = document.createElement('canvas');
             tempCanvas.width = drawCanvas.width;
@@ -571,7 +541,6 @@
             drawCtx.drawImage(tempCanvas, dx, dy);
         }
 
-        // Shape Renderer
         function drawShape(ctx, shape, x1, y1, x2, y2, color, isEraser) {
             ctx.save();
             ctx.beginPath();
@@ -606,75 +575,39 @@
         }
 
         // ==========================================
-        // FEATURE: HANDWRITTEN OCR & MATH EVALUATOR
+        // FEATURE: HANDWRITTEN OCR TEXT ENGINE
         // ==========================================
 
-        // Safe Math Expression Evaluator
-        function evaluateMathExpression(rawText) {
-            try {
-                // Clean OCR text into standardized mathematical syntax
-                let cleaned = rawText
-                    .replace(/[^0-9+\-*/().^sqrtsqrtpie\s]/gi, '') // Filter non-math chars
-                    .replace(/x|X/g, '*')                         // Convert 'x' or 'X' multiplication to '*'
-                    .replace(/÷/g, '/')                           // Division operator
-                    .replace(/sqrt\(([^)]+)\)/gi, 'Math.sqrt($1)')
-                    .trim();
-
-                if (!cleaned || !/\d/.test(cleaned)) return null;
-
-                // Evaluate math securely using strict Function construction
-                const result = new Function(`'use strict'; return (${cleaned})`)();
-
-                if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
-                    return Number.isInteger(result) ? result : result.toFixed(4);
-                }
-                return null;
-            } catch (err) {
-                return null;
-            }
-        }
-
-        // Preprocess canvas image for optimal Tesseract OCR accuracy
         function getProcessedOCRCanvas() {
             const ocrCanvas = document.createElement('canvas');
             ocrCanvas.width = drawCanvas.width;
             ocrCanvas.height = drawCanvas.height;
             const ocrCtx = ocrCanvas.getContext('2d');
 
-            // Draw high-contrast white background with inverted black strokes
             ocrCtx.fillStyle = '#ffffff';
             ocrCtx.fillRect(0, 0, ocrCanvas.width, ocrCanvas.height);
             ocrCtx.drawImage(drawCanvas, 0, 0);
 
-            // Binarization & contrast adjustment for OCR sharpness
             const imgData = ocrCtx.getImageData(0, 0, ocrCanvas.width, ocrCanvas.height);
             const d = imgData.data;
             for (let i = 0; i < d.length; i += 4) {
-                // If pixel is transparent/white background vs colored drawing stroke
                 if (d[i] > 200 && d[i+1] > 200 && d[i+2] > 200) {
                     d[i] = 255; d[i+1] = 255; d[i+2] = 255;
                 } else {
-                    d[i] = 0; d[i+1] = 0; d[i+2] = 0; // Turn stroke to pure black
+                    d[i] = 0; d[i+1] = 0; d[i+2] = 0;
                 }
             }
             ocrCtx.putImageData(imgData, 0, 0);
             return ocrCanvas;
         }
 
-        // Run OCR Engine
         ocrBtn.addEventListener('click', async () => {
-            ocrTextOutput.innerText = "Analyzing canvas handwriting...";
-            ocrMathOutput.innerText = "...";
+            ocrTextOutput.innerText = "Scanning handwritten text...";
             ocrBtn.disabled = true;
 
             try {
                 const preparedCanvas = getProcessedOCRCanvas();
                 const worker = await Tesseract.createWorker('eng');
-
-                // Limit parameters for faster, math-optimized character recognition
-                await worker.setParameters({
-                    tessedit_char_whitelist: '0123456789+-*/=()abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
-                });
 
                 const ret = await worker.recognize(preparedCanvas);
                 await worker.terminate();
@@ -683,27 +616,17 @@
 
                 if (recognizedText.length > 0) {
                     ocrTextOutput.innerText = `"${recognizedText}"`;
-
-                    const mathResult = evaluateMathExpression(recognizedText);
-                    if (mathResult !== null) {
-                        ocrMathOutput.innerText = mathResult;
-                    } else {
-                        ocrMathOutput.innerText = "Not Math";
-                    }
                 } else {
                     ocrTextOutput.innerText = "No readable text detected.";
-                    ocrMathOutput.innerText = "--";
                 }
             } catch (err) {
                 console.error(err);
-                ocrTextOutput.innerText = "OCR Failed";
-                ocrMathOutput.innerText = "Error";
+                ocrTextOutput.innerText = "OCR Recognition Failed";
             } finally {
                 ocrBtn.disabled = false;
             }
         });
 
-        // Frame Tracking Loop
         function onResults(results) {
             if (statusText.innerText === "Connecting Camera...") {
                 statusText.innerText = "No Hand Detected";
@@ -732,13 +655,11 @@
                 const currentX = landmarks[8].x * drawCanvas.width;
                 const currentY = landmarks[8].y * drawCanvas.height;
 
-                // Pinch gesture calculation
                 const thumbX = landmarks[4].x * drawCanvas.width;
                 const thumbY = landmarks[4].y * drawCanvas.height;
                 const pinchDist = Math.hypot(thumbX - currentX, thumbY - currentY);
                 const isPinching = pinchDist < 35;
 
-                // MOVE / PAN MODE
                 if (currentMode === 'move') {
                     if (isDrawingShape) isDrawingShape = false;
                     prevX = null; prevY = null;
@@ -863,7 +784,6 @@
             bgCtx.restore();
         }
 
-        // Initialize MediaPipe Objects
         try {
             const MediaPipeHands = window.Hands || (typeof Hands !== 'undefined' ? Hands : null);
             const MediaPipeCamera = window.Camera || (typeof Camera !== 'undefined' ? Camera : null);
